@@ -21,6 +21,10 @@ from core.orchestrator import SearchOrchestrator
 from providers.leak_lookup import LeakLookupProvider
 from providers.himera import HimeraProvider
 from providers.tg_glaz_boga import TgGlazBogaProvider
+from providers.leakcheck import LeakCheckProvider
+from providers.intelx import IntelXProvider
+from providers.tg_telethon import TgTelethonProvider
+from sherlock_bridge import SherlockBridge
 
 # Настройка логирования
 logging.basicConfig(
@@ -61,11 +65,56 @@ registry.register(
     enabled=False
 )
 
-orchestrator = SearchOrchestrator(registry, timeout=20.0)
+# 4. LeakCheck (без ключа — Public API: email/username; с ключом — Pro v2: полные поля + телефон)
+registry.register(
+    LeakCheckProvider(api_key=os.getenv("LEAKCHECK_API_KEY")),
+    enabled=True
+)
+
+# 5. Intelligence X (активен, если задан ключ)
+intelx_key = os.getenv("INTELX_API_KEY")
+registry.register(
+    IntelXProvider(
+        api_key=intelx_key,
+        base_url=os.getenv("INTELX_BASE_URL") or "https://2.intelx.io",
+    ),
+    enabled=bool(intelx_key)
+)
+
+# 6. Telethon-парсер Telegram-каналов (нужна user-сессия: python -m providers.tg_telethon)
+registry.register(
+    TgTelethonProvider(
+        api_id=os.getenv("TG_API_ID"),
+        api_hash=os.getenv("TG_API_HASH"),
+        session_name=os.getenv("TG_SESSION_NAME") or "osint_tg_session",
+        channels=[c for c in (os.getenv("TG_PARSER_CHANNELS") or "").split(",") if c.strip()],
+        # channels.searchPosts: fallback-поиск по всем публичным каналам, если по нашим пусто
+        global_search_enabled=(
+            (os.getenv("TG_GLOBAL_SEARCH") or "1").strip().lower() not in ("0", "false", "no", "off")
+        ),
+    ),
+    enabled=bool(os.getenv("TG_PARSER_CHANNELS"))
+)
+
+# 30 с: Telethon-поиск по каналам медленнее обычных HTTP API
+orchestrator = SearchOrchestrator(registry, timeout=30.0)
 
 # Инициализация aiogram
 bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher()
+
+# 7. Мост TGSherlock: webhook-алерты панели -> админу в Telegram.
+# Включается заданием TGSHERLOCK_WEBHOOK_PORT (см. sherlock_bridge.py).
+sherlock_bridge = None
+_bridge_port = (os.getenv("TGSHERLOCK_WEBHOOK_PORT") or "").strip()
+if _bridge_port.isdigit() and int(_bridge_port) > 0:
+    sherlock_bridge = SherlockBridge(
+        bot=bot,
+        admin_id=ADMIN_ID,
+        host=os.getenv("TGSHERLOCK_WEBHOOK_HOST") or "127.0.0.1",
+        port=int(_bridge_port),
+        token=os.getenv("TGSHERLOCK_WEBHOOK_TOKEN") or None,
+    )
 
 
 class SearchState(StatesGroup):
@@ -78,7 +127,8 @@ def get_main_menu():
     return ReplyKeyboardMarkup(
         keyboard=[
             [KeyboardButton(text="🔍 Начать поиск")],
-            [KeyboardButton(text="⚙️ Источники данных"), KeyboardButton(text="ℹ️ Помощь")]
+            [KeyboardButton(text="⚙️ Источники данных"), KeyboardButton(text="ℹ️ Помощь")],
+            [KeyboardButton(text="🕵️ TGSherlock")]
         ],
         resize_keyboard=True
     )
@@ -117,6 +167,19 @@ def get_sources_keyboard(reg: SourceRegistry):
 
 
 # --- ВСПОМОГАТЕЛЬНЫЕ МЕТОДЫ ---
+
+async def _port_open(host: str, port: int, timeout: float = 1.0) -> bool:
+    """Проверяет, слушает ли локальный TCP-порт (для статуса панели TGSherlock)."""
+    try:
+        _, writer = await asyncio.wait_for(asyncio.open_connection(host, port), timeout=timeout)
+        writer.close()
+        try:
+            await writer.wait_closed()
+        except Exception:
+            pass
+        return True
+    except Exception:
+        return False
 
 def detect_query_type(val: str) -> QueryType:
     """Точное распознавание типа переданных данных с помощью Regex."""
@@ -195,10 +258,35 @@ async def cmd_help(message: types.Message):
         "ℹ️ <b>Справка:</b>\n\n"
         "• <b>Прямой ввод:</b> Бот автоматически анализирует текст через regex.\n"
         "• <b>Управление:</b> Во вкладке «⚙️ Источники данных» можно на лету выключать сбоящие или ненужные базы.\n"
+        "• <b>Глобальный поиск:</b> если по вашим Telegram-каналам ничего не найдено, Telethon "
+        "ищет по всем публичным каналам (channels.searchPosts; тратит бесплатную дневную квоту Telegram).\n"
+        "• <b>TGSherlock:</b> локальная OSINT-панель (мониторинг, алерты) — кнопка в меню.\n"
         "• <b>Достоверность:</b>\n"
         "  🟢 Высокая (официальные/платные утечки)\n"
         "  🟡 Средняя (парсинг/публичные базы)\n"
         "  🔴 Низкая (неверифицированные Telegram-боты)",
+        parse_mode="HTML"
+    )
+
+
+@dp.message(F.text == "🕵️ TGSherlock")
+async def cmd_sherlock(message: types.Message):
+    panel_port = int(os.getenv("TGSHERLOCK_PORT") or "8765")
+    panel_status = "🟢 работает" if await _port_open("127.0.0.1", panel_port) else "🔴 не запущена"
+    if sherlock_bridge is not None:
+        hook_url = f"http://{sherlock_bridge.host}:{sherlock_bridge.port}{sherlock_bridge.path}"
+        bridge_status = f"🟢 приёмник включён → <code>{html.escape(hook_url)}</code>"
+    else:
+        bridge_status = "🔴 выключен (задайте <code>TGSHERLOCK_WEBHOOK_PORT</code> в .env)"
+
+    await message.answer(
+        f"🕵️ <b>TGSherlock</b> — локальная OSINT-панель "
+        f"(мониторинг в реальном времени, алерты, извлечение email/телефонов/IP).\n\n"
+        f"• Панель: <code>http://127.0.0.1:{panel_port}</code> — {panel_status}\n"
+        f"• Запуск: <code>tools/run_tgsherlock.sh</code> (установка: <code>pipx install tgsherlock</code>)\n"
+        f"• Мост «алерты → бот»: {bridge_status}\n\n"
+        f"В панели задайте Webhook URL (Alerts), чтобы находки приходили сюда админу. "
+        f"При первом запуске панель попросит TG API ID/HASH (те же, что в .env) и QR-вход.",
         parse_mode="HTML"
     )
 
@@ -214,7 +302,8 @@ async def cmd_sources(message: types.Message):
 
 @dp.callback_query(F.data.startswith("toggle:"))
 async def toggle_source_cb(call: types.CallbackQuery):
-    source_name = call.data.split(":")[1]
+    # Имя источника может содержать ':' (например "TG:Telethon") — режем только по первому
+    source_name = call.data.split(":", 1)[1]
 
     if ADMIN_ID != 0 and call.from_user.id != ADMIN_ID:
         await call.answer("⛔ Доступ запрещён (только для администратора)", show_alert=True)
@@ -232,11 +321,6 @@ async def toggle_source_cb(call: types.CallbackQuery):
             pass  # Игнорируем: клавиатура уже обновлена
         else:
             raise
-
-    new_state = registry.toggle(source_name)
-    status_str = "включён" if new_state else "выключен"
-    await call.answer(f"{source_name} {status_str}")
-    await call.message.edit_reply_markup(reply_markup=get_sources_keyboard(registry))
 
 
 @dp.message(F.text == "🔍 Начать поиск")
@@ -289,8 +373,16 @@ async def handle_direct_text(message: types.Message):
 
 
 async def main():
+    await registry.start_all()   # подключение долгоживущих ресурсов (Telethon-сессия и т.п.)
+    if sherlock_bridge is not None:
+        await sherlock_bridge.start()
     logger.info("Бот успешно запущен.")
-    await dp.start_polling(bot)
+    try:
+        await dp.start_polling(bot)
+    finally:
+        if sherlock_bridge is not None:
+            await sherlock_bridge.stop()
+        await registry.stop_all()   # корректное закрытие соединений
 
 
 if __name__ == "__main__":

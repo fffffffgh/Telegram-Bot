@@ -30,3 +30,23 @@ providers:
     bot_token: "${TG_BOT_TOKEN}"
     chat_id: "${TG_CHAT_ID}"
     rate_limit_rps: 0.5       # 1 запрос на 2 сек
+
+  - module: providers.leakcheck
+    class: LeakCheckProvider
+    enabled: true
+    api_key: "${LEAKCHECK_API_KEY}"   # пусто → Public API (email/username)
+
+  - module: providers.intelx
+    class: IntelXProvider
+    enabled: true
+    api_key: "${INTELX_API_KEY}"
+    base_url: "${INTELX_BASE_URL}"
+
+  - module: providers.tg_telethon
+    class: TgTelethonProvider
+    enabled: true
+    api_id: "${TG_API_ID}"
+    api_hash: "${TG_API_HASH}"
+    session_name: "${TG_SESSION_NAME}"
+    channels: "${TG_PARSER_CHANNELS}"
+    global_search: true        # channels.searchPosts fallback
