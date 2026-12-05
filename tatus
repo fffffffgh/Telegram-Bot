@@ -1,0 +1,288 @@
+[1mdiff --cc .gitignore[m
+[1mindex f688782,73815e4..0000000[m
+[1m--- a/.gitignore[m
+[1m+++ b/.gitignore[m
+[36m@@@ -8,5 -8,3 +8,8 @@@[m [m__pycache__[m
+  # Telethon user-сессии (полный доступ к аккаунту!) — никогда не коммитить[m
+  *.session[m
+  *.session-journal[m
+[32m++<<<<<<< ours[m
+[32m +.env[m
+[32m +.env[m
+[32m++=======[m
+[32m++>>>>>>> theirs[m
+[1mdiff --cc bot_main.py[m
+[1mindex c0d5cc7,7c6b83e..0000000[m
+[1m--- a/bot_main.py[m
+[1m+++ b/bot_main.py[m
+[36m@@@ -24,6 -24,7 +24,10 @@@[m [mfrom providers.tg_glaz_boga import TgGl[m
+  from providers.leakcheck import LeakCheckProvider[m
+  from providers.intelx import IntelXProvider[m
+  from providers.tg_telethon import TgTelethonProvider[m
+[32m++<<<<<<< ours[m
+[32m++=======[m
+[32m+ from sherlock_bridge import SherlockBridge[m
+[32m++>>>>>>> theirs[m
+  [m
+  # Настройка логирования[m
+  logging.basicConfig([m
+[36m@@@ -87,6 -88,10 +91,13 @@@[m [mregistry.register[m
+          api_hash=os.getenv("TG_API_HASH"),[m
+          session_name=os.getenv("TG_SESSION_NAME") or "osint_tg_session",[m
+          channels=[c for c in (os.getenv("TG_PARSER_CHANNELS") or "").split(",") if c.strip()],[m
+[32m++<<<<<<< ours[m
+[32m++=======[m
+[32m+         # channels.searchPosts: fallback-поиск по всем публичным каналам, если по нашим пусто[m
+[32m+         global_search_enabled=([m
+[32m+             (os.getenv("TG_GLOBAL_SEARCH") or "1").strip().lower() not in ("0", "false", "no", "off")[m
+[32m+         ),[m
+[32m++>>>>>>> theirs[m
+      ),[m
+      enabled=bool(os.getenv("TG_PARSER_CHANNELS"))[m
+  )[m
+[36m@@@ -317,10 -374,14 +380,20 @@@[m [masync def handle_direct_text(message: t[m
+  [m
+  async def main():[m
+      await registry.start_all()   # подключение долгоживущих ресурсов (Telethon-сессия и т.п.)[m
+[32m++<<<<<<< ours[m
+[32m++=======[m
+[32m+     if sherlock_bridge is not None:[m
+[32m+         await sherlock_bridge.start()[m
+[32m++>>>>>>> theirs[m
+      logger.info("Бот успешно запущен.")[m
+      try:[m
+          await dp.start_polling(bot)[m
+      finally:[m
+[32m++<<<<<<< ours[m
+[32m++=======[m
+[32m+         if sherlock_bridge is not None:[m
+[32m+             await sherlock_bridge.stop()[m
+[32m++>>>>>>> theirs[m
+          await registry.stop_all()   # корректное закрытие соединений[m
+  [m
+  [m
+[1mdiff --cc config/sources.yaml[m
+[1mindex a9660e2,4b17801..0000000[m
+[1m--- a/config/sources.yaml[m
+[1m+++ b/config/sources.yaml[m
+[36m@@@ -48,4 -48,5 +48,9 @@@[m [mproviders[m
+      api_id: "${TG_API_ID}"[m
+      api_hash: "${TG_API_HASH}"[m
+      session_name: "${TG_SESSION_NAME}"[m
+[31m-     channels: "${TG_PARSER_CHANNELS}"[m
+[32m++<<<<<<< ours[m
+[32m+     channels: "${TG_PARSER_CHANNELS}"[m
+[31m -    global_search: true        # channels.searchPosts fallback[m
+[32m++=======[m
+[32m++    channels: "${TG_PARSER_CHANNELS}"[m
+[32m++    global_search: true        # channels.searchPosts fallback[m
+[32m++>>>>>>> theirs[m
+[1mdiff --cc providers/tg_telethon.py[m
+[1mindex bd91eab,ab51001..0000000[m
+[1m--- a/providers/tg_telethon.py[m
+[1m+++ b/providers/tg_telethon.py[m
+[36m@@@ -29,6 -29,10 +29,13 @@@[m [mclass TgTelethonProvider(SourceProvider[m
+          channels: list[str] | None = None,[m
+          max_messages: int = 50,[m
+          channel_timeout: float = 8.0,[m
+[32m++<<<<<<< ours[m
+[32m++=======[m
+[32m+         global_search_enabled: bool = True,[m
+[32m+         global_limit: int = 50,[m
+[32m+         global_max_pages: int = 2,[m
+[32m+         allow_paid_stars: int | None = None,[m
+[32m++>>>>>>> theirs[m
+      ):[m
+          self.api_id = self._parse_api_id(api_id)[m
+          self.api_hash = api_hash if (api_hash and api_hash.strip()) else None[m
+[36m@@@ -46,7 -50,13 +53,17 @@@[m
+          self.max_messages = max_messages[m
+          self.channel_timeout = channel_timeout[m
+  [m
+[32m++<<<<<<< ours[m
+[32m +        self._client = None          # telethon.TeleTelegramClient (lazy import)[m
+[32m++=======[m
+[32m+         # Глобальный поиск channels.searchPosts (fallback, когда в наших каналах пусто)[m
+[32m+         self.global_search_enabled = global_search_enabled[m
+[32m+         self.global_limit = min(max(global_limit, 1), 100)[m
+[32m+         self.global_max_pages = max(global_max_pages, 1)[m
+[32m+         self.allow_paid_stars = allow_paid_stars  # None = не тратить Stars (только бесплатная квота)[m
+[32m+ [m
+[32m+         self._client = None          # telethon.TelegramClient (lazy import)[m
+[32m++>>>>>>> theirs[m
+          self._lock = asyncio.Lock()[m
+  [m
+      @staticmethod[m
+[36m@@@ -124,7 -134,14 +141,18 @@@[m
+          results: list[Result] = [][m
+          if query_type == QueryType.USERNAME:[m
+              results.extend(await self._search_profile(query_value))[m
+[32m++<<<<<<< ours[m
+[32m +        results.extend(await self._search_channels(query_type, query_value))[m
+[32m++=======[m
+[32m+ [m
+[32m+         channel_results = await self._search_channels(query_type, query_value)[m
+[32m+         results.extend(channel_results)[m
+[32m+ [m
+[32m+         # Фолбэк: глобальный поиск по всем публичным каналам Telegram,[m
+[32m+         # если по нашим каналам ничего не нашлось[m
+[32m+         if not channel_results and self.global_search_enabled:[m
+[32m+             results.extend(await self._global_search(query_type, query_value))[m
+[32m++>>>>>>> theirs[m
+          return results[m
+  [m
+      async def _search_profile(self, query_value: str) -> list[Result]:[m
+[36m@@@ -206,6 -223,132 +234,135 @@@[m
+              ))[m
+          return results[m
+  [m
+[32m++<<<<<<< ours[m
+[32m++=======[m
+[32m+     # --- Глобальный поиск: channels.searchPosts ---[m
+[32m+ [m
+[32m+     async def _global_search(self, query_type: QueryType, query_value: str) -> list[Result]:[m
+[32m+         """[m
+[32m+         Глобальный поиск по всем публичным каналам Telegram (channels.searchPosts),[m
+[32m+         включая каналы, в которых вы не состоите.[m
+[32m+ [m
+[32m+         Первый запрос: offset_rate=0, offset_peer=InputPeerEmpty(), offset_id=0.[m
+[32m+         Пагинация: next_rate ответа -> offset_rate, последнее сообщение -> offset_peer/offset_id[m
+[32m+         (в схемах, где есть next_offset_*, используются они).[m
+[32m+ [m
+[32m+         Ограничение Telegram: полнотекстовый query тратит бесплатную дневную квоту[m
+[32m+         (см. search_flood в ответе), далее поиск платный (Stars). По хэштегам — бесплатно.[m
+[32m+         allow_paid_stars=None означает «Stars не тратить».[m
+[32m+         """[m
+[32m+         if not self.global_search_enabled:[m
+[32m+             return [][m
+[32m+         try:[m
+[32m+             from telethon import functions, types[m
+[32m+             from telethon import utils as tg_utils[m
+[32m+         except ImportError:[m
+[32m+             logger.error("[TG:GlobalSearch] Пакет telethon не установлен")[m
+[32m+             return [][m
+[32m+ [m
+[32m+         results: list[Result] = [][m
+[32m+         seen_ids: set = set()[m
+[32m+         # Первый запрос — «с нуля», как требует API[m
+[32m+         offset_rate, offset_peer, offset_id = 0, types.InputPeerEmpty(), 0[m
+[32m+ [m
+[32m+         for page in range(self.global_max_pages):[m
+[32m+             try:[m
+[32m+                 resp = await self._client(functions.channels.SearchPostsRequest([m
+[32m+                     offset_rate=offset_rate,[m
+[32m+                     offset_peer=offset_peer,[m
+[32m+                     offset_id=offset_id,[m
+[32m+                     limit=self.global_limit,[m
+[32m+                     query=query_value,[m
+[32m+                     allow_paid_stars=self.allow_paid_stars,[m
+[32m+                 ))[m
+[32m+             except Exception as exc:[m
+[32m+                 logger.error("[TG:GlobalSearch] Ошибка запроса (страница %s): %s", page + 1, exc)[m
+[32m+                 break[m
+[32m+ [m
+[32m+             flood = getattr(resp, "search_flood", None)[m
+[32m+             if flood is not None:[m
+[32m+                 logger.debug([m
+[32m+                     "[TG:GlobalSearch] Квота поиска: %s из %s (бесплатно: %s)",[m
+[32m+                     getattr(flood, "remains", "?"),[m
+[32m+                     getattr(flood, "total_daily", "?"),[m
+[32m+                     getattr(flood, "query_is_free", "?"),[m
+[32m+                 )[m
+[32m+ [m
+[32m+             messages = list(getattr(resp, "messages", []) or [])[m
+[32m+             chats = {getattr(c, "id", None): c for c in (getattr(resp, "chats", []) or [])}[m
+[32m+ [m
+[32m+             for msg in messages:[m
+[32m+                 text = (getattr(msg, "message", "") or "").strip()[m
+[32m+                 if not text:[m
+[32m+                     continue[m
+[32m+                 mid = getattr(msg, "id", None)[m
+[32m+                 if mid in seen_ids:[m
+[32m+                     continue[m
+[32m+                 seen_ids.add(mid)[m
+[32m+ [m
+[32m+                 # Канал-источник: peer_id (PeerChannel.channel_id / PeerChat.chat_id)[m
+[32m+                 peer = getattr(msg, "peer_id", None)[m
+[32m+                 cid = getattr(peer, "channel_id", None) or getattr(peer, "chat_id", None)[m
+[32m+                 chat = chats.get(cid)[m
+[32m+                 uname = getattr(chat, "username", None)[m
+[32m+                 title = getattr(chat, "title", None)[m
+[32m+                 where = f"@{uname}" if uname else (title or str(cid))[m
+[32m+ [m
+[32m+                 results.append(Result([m
+[32m+                     source_name="TG:GlobalSearch",[m
+[32m+                     query_type=query_type,[m
+[32m+                     query_value=query_value,[m
+[32m+                     field=f"Глобальный поиск: {where} (msg_id: {mid})",[m
+[32m+                     value=text[:300],[m
+[32m+                     confidence=0.55,  # чуть ниже прямых упоминаний в наших каналах[m
+[32m+                     raw={[m
+[32m+                         "peer_id": str(peer),[m
+[32m+                         "channel": where,[m
+[32m+                         "date": str(getattr(msg, "date", "")),[m
+[32m+                     }[m
+[32m+                 ))[m
+[32m+ [m
+[32m+             # --- Пагинация ---[m
+[32m+             # Схема Telethon отдаёт next_rate (+ offset_id_offset); в более новых схемах[m
+[32m+             # встречаются next_offset_rate / next_offset_peer / next_offset_id — поддерживаем оба варианта.[m
+[32m+             next_rate = getattr(resp, "next_rate", None) or getattr(resp, "next_offset_rate", None)[m
+[32m+             next_peer = getattr(resp, "next_offset_peer", None)[m
+[32m+             next_id = getattr(resp, "next_offset_id", None)[m
+[32m+ [m
+[32m+             last = messages[-1] if messages else None[m
+[32m+             if next_peer is None and last is not None:[m
+[32m+                 peer = getattr(last, "peer_id", None)[m
+[32m+                 cid = getattr(peer, "channel_id", None) or getattr(peer, "chat_id", None)[m
+[32m+                 chat = chats.get(cid)[m
+[32m+                 try:[m
+[32m+                     next_peer = tg_utils.get_input_peer(chat) if chat is not None else None[m
+[32m+                 except Exception:[m
+[32m+                     next_peer = None[m
+[32m+             if next_id is None and last is not None:[m
+[32m+                 next_id = getattr(last, "id", 0)[m
+[32m+ [m
+[32m+             stop = ([m
+[32m+                 next_rate is None[m
+[32m+                 or not messages[m
+[32m+                 or next_peer is None[m
+[32m+                 or not next_id[m
+[32m+                 or len(results) >= self.global_limit[m
+[32m+             )[m
+[32m+             if not stop and flood is not None:[m
+[32m+                 # Бесплатная квота исчерпана и Stars не разрешены — дальше не идём[m
+[32m+                 remains = getattr(flood, "remains", None)[m
+[32m+                 if remains == 0 and not getattr(flood, "query_is_free", False):[m
+[32m+                     logger.info("[TG:GlobalSearch] Бесплатная квота исчерпана, пагинация остановлена")[m
+[32m+                     stop = True[m
+[32m+             if stop:[m
+[32m+                 break[m
+[32m+ [m
+[32m+             offset_rate, offset_peer, offset_id = next_rate, next_peer, next_id[m
+[32m+             await asyncio.sleep(0.5)[m
+[32m+ [m
+[32m+         return results[m
+[32m+ [m
+[32m++>>>>>>> theirs[m
+  [m
+  if __name__ == "__main__":[m
+      # Одноразовый вход для создания .session-файла:  python -m providers.tg_telethon[m
+[1mdiff --cc requirements.txt[m
+[1mindex 19f2745,aff419b..0000000[m
+[1m--- a/requirements.txt[m
+[1m+++ b/requirements.txt[m
+[36m@@@ -1,5 -1,6 +1,13 @@@[m
+  aiogram>=3.0[m
+[32m++<<<<<<< ours[m
+[32m +httpx[m
+[32m +python-dotenv[m
+[32m +pyyaml[m
+[32m +telethon[m
+[32m++=======[m
+[32m+ aiohttp>=3.8[m
+[32m+ httpx[m
+[32m+ python-dotenv[m
+[32m+ pyyaml[m
+[32m+ telethon>=1.46   # нужен channels.SearchPostsRequest[m
+[32m++>>>>>>> theirs[m
