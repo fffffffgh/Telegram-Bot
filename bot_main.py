@@ -21,6 +21,9 @@ from core.orchestrator import SearchOrchestrator
 from providers.leak_lookup import LeakLookupProvider
 from providers.himera import HimeraProvider
 from providers.tg_glaz_boga import TgGlazBogaProvider
+from providers.leakcheck import LeakCheckProvider
+from providers.intelx import IntelXProvider
+from providers.tg_telethon import TgTelethonProvider
 
 # Настройка логирования
 logging.basicConfig(
@@ -61,7 +64,35 @@ registry.register(
     enabled=False
 )
 
-orchestrator = SearchOrchestrator(registry, timeout=20.0)
+# 4. LeakCheck (без ключа — Public API: email/username; с ключом — Pro v2: полные поля + телефон)
+registry.register(
+    LeakCheckProvider(api_key=os.getenv("LEAKCHECK_API_KEY")),
+    enabled=True
+)
+
+# 5. Intelligence X (активен, если задан ключ)
+intelx_key = os.getenv("INTELX_API_KEY")
+registry.register(
+    IntelXProvider(
+        api_key=intelx_key,
+        base_url=os.getenv("INTELX_BASE_URL") or "https://2.intelx.io",
+    ),
+    enabled=bool(intelx_key)
+)
+
+# 6. Telethon-парсер Telegram-каналов (нужна user-сессия: python -m providers.tg_telethon)
+registry.register(
+    TgTelethonProvider(
+        api_id=os.getenv("TG_API_ID"),
+        api_hash=os.getenv("TG_API_HASH"),
+        session_name=os.getenv("TG_SESSION_NAME") or "osint_tg_session",
+        channels=[c for c in (os.getenv("TG_PARSER_CHANNELS") or "").split(",") if c.strip()],
+    ),
+    enabled=bool(os.getenv("TG_PARSER_CHANNELS"))
+)
+
+# 30 с: Telethon-поиск по каналам медленнее обычных HTTP API
+orchestrator = SearchOrchestrator(registry, timeout=30.0)
 
 # Инициализация aiogram
 bot = Bot(token=BOT_TOKEN)
@@ -214,7 +245,8 @@ async def cmd_sources(message: types.Message):
 
 @dp.callback_query(F.data.startswith("toggle:"))
 async def toggle_source_cb(call: types.CallbackQuery):
-    source_name = call.data.split(":")[1]
+    # Имя источника может содержать ':' (например "TG:Telethon") — режем только по первому
+    source_name = call.data.split(":", 1)[1]
 
     if ADMIN_ID != 0 and call.from_user.id != ADMIN_ID:
         await call.answer("⛔ Доступ запрещён (только для администратора)", show_alert=True)
@@ -232,11 +264,6 @@ async def toggle_source_cb(call: types.CallbackQuery):
             pass  # Игнорируем: клавиатура уже обновлена
         else:
             raise
-
-    new_state = registry.toggle(source_name)
-    status_str = "включён" if new_state else "выключен"
-    await call.answer(f"{source_name} {status_str}")
-    await call.message.edit_reply_markup(reply_markup=get_sources_keyboard(registry))
 
 
 @dp.message(F.text == "🔍 Начать поиск")
@@ -289,8 +316,12 @@ async def handle_direct_text(message: types.Message):
 
 
 async def main():
+    await registry.start_all()   # подключение долгоживущих ресурсов (Telethon-сессия и т.п.)
     logger.info("Бот успешно запущен.")
-    await dp.start_polling(bot)
+    try:
+        await dp.start_polling(bot)
+    finally:
+        await registry.stop_all()   # корректное закрытие соединений
 
 
 if __name__ == "__main__":

@@ -16,3 +16,15 @@ class SourceProvider(ABC):
     @abstractmethod
     async def search(self, query_type: QueryType, query_value: str) -> list[Result]:
         pass
+
+    # --- Необязательный жизненный цикл (additive: default no-op) ---
+    # Долгоживущие источники (Telethon-сессии и т.п.) переопределяют эти хуки.
+    # Существующие HTTP-провайдеры работают без единой правки.
+
+    async def start(self) -> None:
+        """Инициализация долгоживущих ресурсов (соединение, сессия). По умолчанию — no-op."""
+        pass
+
+    async def stop(self) -> None:
+        """Освобождение ресурсов при остановке. По умолчанию — no-op."""
+        pass

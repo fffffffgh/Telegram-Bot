@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.venv/
+
+# Секреты
+.env
+
+# Telethon user-сессии (полный доступ к аккаунту!) — никогда не коммитить
+*.session
+*.session-journal
+.env
+.env
