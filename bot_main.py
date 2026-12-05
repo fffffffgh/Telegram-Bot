@@ -1,0 +1,297 @@
+import os
+import re
+import html
+import logging
+import asyncio
+from dotenv import load_dotenv
+
+from aiogram.exceptions import TelegramBadRequest
+from aiogram import Bot, Dispatcher, types, F
+from aiogram.filters import Command
+from aiogram.fsm.context import FSMContext
+from aiogram.fsm.state import State, StatesGroup
+from aiogram.types import (
+    InlineKeyboardMarkup, InlineKeyboardButton,
+    ReplyKeyboardMarkup, KeyboardButton
+)
+
+from core.models import QueryType
+from core.registry import SourceRegistry
+from core.orchestrator import SearchOrchestrator
+from providers.leak_lookup import LeakLookupProvider
+from providers.himera import HimeraProvider
+from providers.tg_glaz_boga import TgGlazBogaProvider
+
+# Настройка логирования
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s"
+)
+logger = logging.getLogger(__name__)
+
+# Загрузка и проверка переменных окружения
+load_dotenv()
+BOT_TOKEN = os.getenv("BOT_TOKEN")
+if not BOT_TOKEN:
+    raise ValueError("КРИТИЧЕСКАЯ ОШИБКА: BOT_TOKEN не найден в .env файле!")
+
+ADMIN_ID = int(os.getenv("ADMIN_ID", "0"))
+
+# Регистрация провайдеров
+registry = SourceRegistry()
+
+# 1. Leak-Lookup (активен сразу, работает и в public-режиме)
+registry.register(
+    LeakLookupProvider(api_key=os.getenv("LEAK_LOOKUP_KEY")),
+    enabled=True
+)
+
+# 2. Himera Search (активен, если задан ключ)
+himera_key = os.getenv("HIMERA_KEY")
+registry.register(
+    HimeraProvider(api_key=himera_key),
+    enabled=bool(himera_key)
+)
+
+# 3. TG-Бот (по умолчанию выключен)
+tg_bot_token = os.getenv("TG_INTERMEDIARY_BOT_TOKEN")
+tg_chat_id = os.getenv("TG_TARGET_CHAT_ID")
+registry.register(
+    TgGlazBogaProvider(bot_token=tg_bot_token, chat_id=tg_chat_id),
+    enabled=False
+)
+
+orchestrator = SearchOrchestrator(registry, timeout=20.0)
+
+# Инициализация aiogram
+bot = Bot(token=BOT_TOKEN)
+dp = Dispatcher()
+
+
+class SearchState(StatesGroup):
+    waiting_for_query = State()
+
+
+# --- КЛАВИАТУРЫ ---
+
+def get_main_menu():
+    return ReplyKeyboardMarkup(
+        keyboard=[
+            [KeyboardButton(text="🔍 Начать поиск")],
+            [KeyboardButton(text="⚙️ Источники данных"), KeyboardButton(text="ℹ️ Помощь")]
+        ],
+        resize_keyboard=True
+    )
+
+
+def get_query_type_keyboard():
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text="📱 Телефон", callback_data="type:phone"),
+                InlineKeyboardButton(text="📧 Email", callback_data="type:email"),
+            ],
+            [
+                InlineKeyboardButton(text="👤 Username", callback_data="type:username"),
+                InlineKeyboardButton(text="🌐 IP адрес", callback_data="type:ip"),
+            ],
+            [
+                InlineKeyboardButton(text="❌ Отмена", callback_data="cancel_search")
+            ]
+        ]
+    )
+
+
+def get_sources_keyboard(reg: SourceRegistry):
+    buttons = []
+    for name, provider in reg.get_all_providers().items():
+        status = "🟢" if reg.is_enabled(name) else "🔴"
+        paid_label = "Платный" if provider.meta().is_paid else "Free/Open"
+        buttons.append([
+            InlineKeyboardButton(
+                text=f"{status} {name} [{paid_label}]",
+                callback_data=f"toggle:{name}"
+            )
+        ])
+    return InlineKeyboardMarkup(inline_keyboard=buttons)
+
+
+# --- ВСПОМОГАТЕЛЬНЫЕ МЕТОДЫ ---
+
+def detect_query_type(val: str) -> QueryType:
+    """Точное распознавание типа переданных данных с помощью Regex."""
+    clean_val = val.strip()
+
+    # Email: строгая проверка доменной зоны
+    if re.match(r"^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$", clean_val):
+        return QueryType.EMAIL
+
+    # Телефон: международный формат от 8 до 15 цифр
+    digits = re.sub(r"[\s\-\(\)\+]", "", clean_val)
+    if digits.isdigit() and 8 <= len(digits) <= 15:
+        return QueryType.PHONE
+
+    # IP v4
+    if re.match(r"^(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$", clean_val):
+        return QueryType.IP
+
+    # По умолчанию принимается за имя пользователя
+    return QueryType.USERNAME
+
+
+async def execute_and_reply(message: types.Message, qt: QueryType, raw_val: str):
+    # Если это username и в начале есть '@', убираем её для универсальности API
+    val = raw_val.lstrip("@").strip() if qt == QueryType.USERNAME else raw_val.strip()
+
+    safe_val = html.escape(val)
+    status_msg = await message.answer(f"🔍 Поиск по <b>{qt.value.upper()}</b>: <code>{safe_val}</code>...", parse_mode="HTML")
+
+    results = await orchestrator.search(qt, val)
+
+    if not results:
+        await status_msg.edit_text(f"❌ По запросу <code>{safe_val}</code> ничего не найдено.", parse_mode="HTML")
+        return
+
+    text = f"🎯 <b>Найдено совпадений: {len(results)}</b>\n"
+    text += f"━━━━━━━━━━━━━━━━━━━━\n\n"
+
+    for r in results:
+        indicator = "🟢" if r.confidence >= 0.8 else ("🟡" if r.confidence >= 0.5 else "🔴")
+        safe_src = html.escape(r.source_name)
+        safe_field = html.escape(str(r.field))
+        safe_data = html.escape(str(r.value))
+
+        text += f"{indicator} <b>[{safe_src}]</b>\n"
+        text += f"<b>Поле:</b> {safe_field}\n"
+        text += f"<b>Данные:</b> <code>{safe_data}</code>\n"
+        text += f"<b>Достоверность:</b> {int(r.confidence * 100)}%\n\n"
+
+    # Дробление сообщений в пределах лимита Telegram (4096 символов)
+    if len(text) > 4000:
+        chunks = [text[i:i + 4000] for i in range(0, len(text), 4000)]
+        await status_msg.delete()
+        for chunk in chunks:
+            await message.answer(chunk, parse_mode="HTML")
+    else:
+        await status_msg.edit_text(text, parse_mode="HTML")
+
+
+# --- ОБРАБОТЧИКИ (HANDLERS) ---
+
+@dp.message(Command("start"))
+async def cmd_start(message: types.Message):
+    await message.answer(
+        "👋 <b>OSINT Data Hub запущен.</b>\n\n"
+        "Отправьте мне телефон, email, никнейм или IP напрямую.\n"
+        "Или используйте кнопку «🔍 Начать поиск» для ручного выбора типа.",
+        reply_markup=get_main_menu(),
+        parse_mode="HTML"
+    )
+
+
+@dp.message(F.text == "ℹ️ Помощь")
+async def cmd_help(message: types.Message):
+    await message.answer(
+        "ℹ️ <b>Справка:</b>\n\n"
+        "• <b>Прямой ввод:</b> Бот автоматически анализирует текст через regex.\n"
+        "• <b>Управление:</b> Во вкладке «⚙️ Источники данных» можно на лету выключать сбоящие или ненужные базы.\n"
+        "• <b>Достоверность:</b>\n"
+        "  🟢 Высокая (официальные/платные утечки)\n"
+        "  🟡 Средняя (парсинг/публичные базы)\n"
+        "  🔴 Низкая (неверифицированные Telegram-боты)",
+        parse_mode="HTML"
+    )
+
+
+@dp.message(F.text == "⚙️ Источники данных")
+async def cmd_sources(message: types.Message):
+    await message.answer(
+        "⚙️ <b>Подключённые источники:</b>\nНажмите для переключения (🟢 Вкл / 🔴 Выкл):",
+        reply_markup=get_sources_keyboard(registry),
+        parse_mode="HTML"
+    )
+
+
+@dp.callback_query(F.data.startswith("toggle:"))
+async def toggle_source_cb(call: types.CallbackQuery):
+    source_name = call.data.split(":")[1]
+
+    if ADMIN_ID != 0 and call.from_user.id != ADMIN_ID:
+        await call.answer("⛔ Доступ запрещён (только для администратора)", show_alert=True)
+        return
+
+    new_state = registry.toggle(source_name)
+    status_str = "включён" if new_state else "выключен"
+    await call.answer(f"{source_name} {status_str}")
+
+    # Оборачиваем в try-except, чтобы дабл-клики не роняли бота
+    try:
+        await call.message.edit_reply_markup(reply_markup=get_sources_keyboard(registry))
+    except TelegramBadRequest as e:
+        if "message is not modified" in str(e):
+            pass  # Игнорируем: клавиатура уже обновлена
+        else:
+            raise
+
+    new_state = registry.toggle(source_name)
+    status_str = "включён" if new_state else "выключен"
+    await call.answer(f"{source_name} {status_str}")
+    await call.message.edit_reply_markup(reply_markup=get_sources_keyboard(registry))
+
+
+@dp.message(F.text == "🔍 Начать поиск")
+async def start_search_flow(message: types.Message):
+    await message.answer("Выберите категорию запроса:", reply_markup=get_query_type_keyboard())
+
+
+@dp.callback_query(F.data.startswith("type:"))
+async def set_type_cb(call: types.CallbackQuery, state: FSMContext):
+    qt_val = call.data.split(":")[1]
+    await state.update_data(chosen_type=qt_val)
+    await state.set_state(SearchState.waiting_for_query)
+
+    await call.message.edit_text(
+        f"Выбран тип: <b>{qt_val.upper()}</b>.\n"
+        f"Введите значение для поиска (или отправьте /cancel):",
+        parse_mode="HTML"
+    )
+
+
+@dp.callback_query(F.data == "cancel_search")
+async def cancel_search_cb(call: types.CallbackQuery, state: FSMContext):
+    await state.clear()
+    await call.message.edit_text("Поиск отменён.")
+
+
+@dp.message(Command("cancel"))
+async def cmd_cancel(message: types.Message, state: FSMContext):
+    await state.clear()
+    await message.answer("Действие отменено.", reply_markup=get_main_menu())
+
+
+@dp.message(SearchState.waiting_for_query)
+async def process_fsm_query(message: types.Message, state: FSMContext):
+    data = await state.get_data()
+    qt = QueryType(data["chosen_type"])
+    val = message.text.strip()
+
+    await state.clear()
+    await execute_and_reply(message, qt, val)
+
+
+@dp.message(F.text)
+async def handle_direct_text(message: types.Message):
+    val = message.text.strip()
+    if val.startswith("/"):
+        return
+    qt = detect_query_type(val)
+    await execute_and_reply(message, qt, val)
+
+
+async def main():
+    logger.info("Бот успешно запущен.")
+    await dp.start_polling(bot)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

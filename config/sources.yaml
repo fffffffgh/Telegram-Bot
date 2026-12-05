@@ -1,0 +1,32 @@
+# config/sources.yaml
+global:
+  timeout_sec: 15
+  max_workers: 8
+  cache_ttl_sec: 300          # кэш результатов в Redis/SQLite
+
+providers:
+  - module: providers.dehashed
+    class: DeHashedProvider
+    enabled: true
+    api_key: "${DEHASHED_API_KEY}"
+    base_url: "https://api.dehashed.com/v2"
+
+  - module: providers.leak_lookup
+    class: LeakLookupProvider
+    enabled: true
+    api_key: "${LEAK_LOOKUP_KEY}"   # null → free-режим
+    base_url: "https://leak-lookup.com/api"
+
+  - module: providers.himera
+    class: HimeraProvider
+    enabled: true
+    api_key: "${HIMERA_KEY}"
+    base_url: "https://api.himera-search.com"
+    async_mode: true
+
+  - module: providers.tg_glaz_boga
+    class: TgGlazBogaProvider
+    enabled: false            # по умолчанию выключен (стабильность/легальность)
+    bot_token: "${TG_BOT_TOKEN}"
+    chat_id: "${TG_CHAT_ID}"
+    rate_limit_rps: 0.5       # 1 запрос на 2 сек
