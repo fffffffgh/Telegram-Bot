@@ -24,10 +24,7 @@ from providers.tg_glaz_boga import TgGlazBogaProvider
 from providers.leakcheck import LeakCheckProvider
 from providers.intelx import IntelXProvider
 from providers.tg_telethon import TgTelethonProvider
-<<<<<<< ours
-=======
 from sherlock_bridge import SherlockBridge
->>>>>>> theirs
 
 # Настройка логирования
 logging.basicConfig(
@@ -91,13 +88,10 @@ registry.register(
         api_hash=os.getenv("TG_API_HASH"),
         session_name=os.getenv("TG_SESSION_NAME") or "osint_tg_session",
         channels=[c for c in (os.getenv("TG_PARSER_CHANNELS") or "").split(",") if c.strip()],
-<<<<<<< ours
-=======
         # channels.searchPosts: fallback-поиск по всем публичным каналам, если по нашим пусто
         global_search_enabled=(
             (os.getenv("TG_GLOBAL_SEARCH") or "1").strip().lower() not in ("0", "false", "no", "off")
         ),
->>>>>>> theirs
     ),
     enabled=bool(os.getenv("TG_PARSER_CHANNELS"))
 )
@@ -380,20 +374,14 @@ async def handle_direct_text(message: types.Message):
 
 async def main():
     await registry.start_all()   # подключение долгоживущих ресурсов (Telethon-сессия и т.п.)
-<<<<<<< ours
-=======
     if sherlock_bridge is not None:
         await sherlock_bridge.start()
->>>>>>> theirs
     logger.info("Бот успешно запущен.")
     try:
         await dp.start_polling(bot)
     finally:
-<<<<<<< ours
-=======
         if sherlock_bridge is not None:
             await sherlock_bridge.stop()
->>>>>>> theirs
         await registry.stop_all()   # корректное закрытие соединений
 
 

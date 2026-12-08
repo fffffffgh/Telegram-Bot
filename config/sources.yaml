@@ -48,9 +48,5 @@ providers:
     api_id: "${TG_API_ID}"
     api_hash: "${TG_API_HASH}"
     session_name: "${TG_SESSION_NAME}"
-<<<<<<< ours
-    channels: "${TG_PARSER_CHANNELS}"
-=======
     channels: "${TG_PARSER_CHANNELS}"
     global_search: true        # channels.searchPosts fallback
->>>>>>> theirs

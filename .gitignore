@@ -8,8 +8,3 @@ __pycache__/
 # Telethon user-сессии (полный доступ к аккаунту!) — никогда не коммитить
 *.session
 *.session-journal
-<<<<<<< ours
-.env
-.env
-=======
->>>>>>> theirs

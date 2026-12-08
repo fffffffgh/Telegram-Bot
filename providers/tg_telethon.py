@@ -29,13 +29,10 @@ class TgTelethonProvider(SourceProvider):
         channels: list[str] | None = None,
         max_messages: int = 50,
         channel_timeout: float = 8.0,
-<<<<<<< ours
-=======
         global_search_enabled: bool = True,
         global_limit: int = 50,
         global_max_pages: int = 2,
         allow_paid_stars: int | None = None,
->>>>>>> theirs
     ):
         self.api_id = self._parse_api_id(api_id)
         self.api_hash = api_hash if (api_hash and api_hash.strip()) else None
@@ -53,9 +50,6 @@ class TgTelethonProvider(SourceProvider):
         self.max_messages = max_messages
         self.channel_timeout = channel_timeout
 
-<<<<<<< ours
-        self._client = None          # telethon.TeleTelegramClient (lazy import)
-=======
         # Глобальный поиск channels.searchPosts (fallback, когда в наших каналах пусто)
         self.global_search_enabled = global_search_enabled
         self.global_limit = min(max(global_limit, 1), 100)
@@ -63,7 +57,6 @@ class TgTelethonProvider(SourceProvider):
         self.allow_paid_stars = allow_paid_stars  # None = не тратить Stars (только бесплатная квота)
 
         self._client = None          # telethon.TelegramClient (lazy import)
->>>>>>> theirs
         self._lock = asyncio.Lock()
 
     @staticmethod
@@ -141,9 +134,6 @@ class TgTelethonProvider(SourceProvider):
         results: list[Result] = []
         if query_type == QueryType.USERNAME:
             results.extend(await self._search_profile(query_value))
-<<<<<<< ours
-        results.extend(await self._search_channels(query_type, query_value))
-=======
 
         channel_results = await self._search_channels(query_type, query_value)
         results.extend(channel_results)
@@ -152,7 +142,6 @@ class TgTelethonProvider(SourceProvider):
         # если по нашим каналам ничего не нашлось
         if not channel_results and self.global_search_enabled:
             results.extend(await self._global_search(query_type, query_value))
->>>>>>> theirs
         return results
 
     async def _search_profile(self, query_value: str) -> list[Result]:
@@ -234,8 +223,6 @@ class TgTelethonProvider(SourceProvider):
             ))
         return results
 
-<<<<<<< ours
-=======
     # --- Глобальный поиск: channels.searchPosts ---
 
     async def _global_search(self, query_type: QueryType, query_value: str) -> list[Result]:
@@ -362,7 +349,6 @@ class TgTelethonProvider(SourceProvider):
 
         return results
 
->>>>>>> theirs
 
 if __name__ == "__main__":
     # Одноразовый вход для создания .session-файла:  python -m providers.tg_telethon

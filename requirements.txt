@@ -1,13 +1,6 @@
 aiogram>=3.0
-<<<<<<< ours
-httpx
-python-dotenv
-pyyaml
-telethon
-=======
 aiohttp>=3.8
 httpx
 python-dotenv
 pyyaml
 telethon>=1.46   # нужен channels.SearchPostsRequest
->>>>>>> theirs
