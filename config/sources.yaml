@@ -50,3 +50,8 @@ providers:
     session_name: "${TG_SESSION_NAME}"
     channels: "${TG_PARSER_CHANNELS}"
     global_search: true        # channels.searchPosts fallback
+
+  - module: providers.usphonebook
+    class: UsPhonebookProvider
+    enabled: true
+    scrape_token: "${SCRAPEDO_TOKEN}"   # Cloudflare-обход через Scrape.do
