@@ -3,4 +3,5 @@ aiohttp>=3.8
 httpx
 python-dotenv
 pyyaml
-telethon>=1.46   # нужен channels.SearchPostsRequest
+telethon>=1.46   
+pip install beautifulsoup4   

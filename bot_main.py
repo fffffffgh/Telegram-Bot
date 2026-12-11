@@ -16,7 +16,7 @@ from aiogram.types import (
 )
 
 from core.models import QueryType
-from core.registry import SourceRegistry
+from core.registry import SourceRegistryf 
 from core.orchestrator import SearchOrchestrator
 from providers.leak_lookup import LeakLookupProvider
 from providers.himera import HimeraProvider
@@ -24,6 +24,7 @@ from providers.tg_glaz_boga import TgGlazBogaProvider
 from providers.leakcheck import LeakCheckProvider
 from providers.intelx import IntelXProvider
 from providers.tg_telethon import TgTelethonProvider
+from providers.usphonebook import UsPhonebookProvider
 from sherlock_bridge import SherlockBridge
 
 # Настройка логирования
@@ -34,7 +35,7 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 # Загрузка и проверка переменных окружения
-load_dotenv()
+load_dotenv() 
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 if not BOT_TOKEN:
     raise ValueError("КРИТИЧЕСКАЯ ОШИБКА: BOT_TOKEN не найден в .env файле!")
@@ -94,6 +95,12 @@ registry.register(
         ),
     ),
     enabled=bool(os.getenv("TG_PARSER_CHANNELS"))
+)
+
+# 7. USPhoneBook — обратный поиск по номеру США (Cloudflare-обход через Scrape.do)
+registry.register(
+    UsPhonebookProvider(scrape_token=os.getenv("SCRAPEDO_TOKEN")),
+    enabled=bool(os.getenv("SCRAPEDO_TOKEN"))
 )
 
 # 30 с: Telethon-поиск по каналам медленнее обычных HTTP API
