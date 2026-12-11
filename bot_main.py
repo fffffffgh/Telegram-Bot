@@ -16,7 +16,7 @@ from aiogram.types import (
 )
 
 from core.models import QueryType
-from core.registry import SourceRegistryf 
+from core.registry import SourceRegistry
 from core.orchestrator import SearchOrchestrator
 from providers.leak_lookup import LeakLookupProvider
 from providers.himera import HimeraProvider
@@ -35,7 +35,7 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 # Загрузка и проверка переменных окружения
-load_dotenv() 
+load_dotenv()
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 if not BOT_TOKEN:
     raise ValueError("КРИТИЧЕСКАЯ ОШИБКА: BOT_TOKEN не найден в .env файле!")
