@@ -26,6 +26,7 @@ from providers.intelx import IntelXProvider
 from providers.tg_telethon import TgTelethonProvider
 from providers.usphonebook import UsPhonebookProvider
 from providers.osintkit import OsintKitProvider
+from providers.leaker import LeakerProvider
 from sherlock_bridge import SherlockBridge
 
 # Настройка логирования
@@ -111,6 +112,12 @@ registry.register(
         base_url=os.getenv("OSINTKIT_BASE_URL"),
     ),
     enabled=bool(os.getenv("OSINTKIT_API_KEY"))
+)
+
+# 9. Leaker — CLI-агрегатор утечек (github.com/vflame6/leaker, JSONL через -j)
+registry.register(
+    LeakerProvider(tool_path=os.getenv("LEAKER_PATH")),
+    enabled=bool(os.getenv("LEAKER_PATH"))
 )
 
 # 30 с: Telethon-поиск по каналам медленнее обычных HTTP API

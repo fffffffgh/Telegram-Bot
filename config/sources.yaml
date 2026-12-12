@@ -61,3 +61,8 @@ providers:
     enabled: true
     api_key: "${OSINTKIT_API_KEY}"
     base_url: "${OSINTKIT_BASE_URL}"
+
+  - module: providers.leaker
+    class: LeakerProvider
+    enabled: true
+    tool_path: "${LEAKER_PATH}"
