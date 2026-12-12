@@ -55,3 +55,9 @@ providers:
     class: UsPhonebookProvider
     enabled: true
     scrape_token: "${SCRAPEDO_TOKEN}"   # Cloudflare-обход через Scrape.do
+
+  - module: providers.osintkit
+    class: OsintKitProvider
+    enabled: true
+    api_key: "${OSINTKIT_API_KEY}"
+    base_url: "${OSINTKIT_BASE_URL}"

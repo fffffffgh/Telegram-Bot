@@ -25,6 +25,7 @@ from providers.leakcheck import LeakCheckProvider
 from providers.intelx import IntelXProvider
 from providers.tg_telethon import TgTelethonProvider
 from providers.usphonebook import UsPhonebookProvider
+from providers.osintkit import OsintKitProvider
 from sherlock_bridge import SherlockBridge
 
 # Настройка логирования
@@ -101,6 +102,15 @@ registry.register(
 registry.register(
     UsPhonebookProvider(scrape_token=os.getenv("SCRAPEDO_TOKEN")),
     enabled=bool(os.getenv("SCRAPEDO_TOKEN"))
+)
+
+# 8. OsintKit — универсальный OSINT API (phone/username/email; адрес — OSINTKIT_BASE_URL)
+registry.register(
+    OsintKitProvider(
+        api_key=os.getenv("OSINTKIT_API_KEY"),
+        base_url=os.getenv("OSINTKIT_BASE_URL"),
+    ),
+    enabled=bool(os.getenv("OSINTKIT_API_KEY"))
 )
 
 # 30 с: Telethon-поиск по каналам медленнее обычных HTTP API
