@@ -28,6 +28,8 @@ from providers.usphonebook import UsPhonebookProvider
 from providers.osintkit import OsintKitProvider
 from sherlock_bridge import SherlockBridge
 from providers.leaker import LeakerProvider
+from providers.gov_ua_parser import GovUaParserProvider
+
 
 # Настройка логирования
 logging.basicConfig(
@@ -119,6 +121,21 @@ registry.register(
     LeakerProvider(tool_path=os.getenv("LEAKER_PATH")),
     enabled=bool(os.getenv("LEAKER_PATH"))
 )
+
+# 10. GOV:UA — украинские открытые источники (data.gov.ua и др.) под Cloudflare.
+# Уровень 1: http-tls (impersonate="chrome"), уровень 2: pylcaptcha (скрытый браузер).
+# Сайты: GOVUA_SITES=data.gov.ua,me.gov.ua (пусто = провайдер выключен).
+_govua_sites = [s.strip() for s in (os.getenv("GOVUA_SITES") or "").split(",") if s.strip()]
+registry.register(
+    GovUaParserProvider(
+        sites=_govua_sites,
+        headless=(os.getenv("GOVUA_HEADLESS") or "1").strip().lower()
+        not in ("0", "false", "no", "off"),
+        impersonate=os.getenv("GOVUA_IMPERSONATE") or "chrome",
+    ),
+    enabled=bool(_govua_sites),
+)
+
 
 # 30 с: Telethon-поиск по каналам медленнее обычных HTTP API
 orchestrator = SearchOrchestrator(registry, timeout=30.0)
