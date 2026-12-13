@@ -4,6 +4,6 @@ beautifulsoup4
 httpx
 python-dotenv
 pyyaml
-telethon>=1.46   # нужен channels.SearchPostsRequest
-http-tls>=1.4    # GOV:UA уровень 1: TLS-имперсонация Chrome (обход Cloudflare)
-pylcaptcha>=1.4  # GOV:UA уровень 2: скрытый браузер для капчи (тяжёлые deps!)
+telethon>=1.46   
+http-tls>=1.4    
+pylcaptcha>=1.4  

@@ -26,10 +26,9 @@ from providers.intelx import IntelXProvider
 from providers.tg_telethon import TgTelethonProvider
 from providers.usphonebook import UsPhonebookProvider
 from providers.osintkit import OsintKitProvider
-from sherlock_bridge import SherlockBridge
 from providers.leaker import LeakerProvider
 from providers.gov_ua_parser import GovUaParserProvider
-
+from sherlock_bridge import SherlockBridge
 
 # Настройка логирования
 logging.basicConfig(
@@ -49,20 +48,20 @@ ADMIN_ID = int(os.getenv("ADMIN_ID", "0"))
 # Регистрация провайдеров
 registry = SourceRegistry()
 
-# 1. Leak-Lookup (активен сразу, работает и в public-режиме)
+# 1. Leak-Lookup
 registry.register(
     LeakLookupProvider(api_key=os.getenv("LEAK_LOOKUP_KEY")),
     enabled=True
 )
 
-# 2. Himera Search (активен, если задан ключ)
+# 2. Himera Search
 himera_key = os.getenv("HIMERA_KEY")
 registry.register(
     HimeraProvider(api_key=himera_key),
     enabled=bool(himera_key)
 )
 
-# 3. TG-Бот (по умолчанию выключен)
+# 3. TG-Бот
 tg_bot_token = os.getenv("TG_INTERMEDIARY_BOT_TOKEN")
 tg_chat_id = os.getenv("TG_TARGET_CHAT_ID")
 registry.register(
@@ -70,13 +69,13 @@ registry.register(
     enabled=False
 )
 
-# 4. LeakCheck (без ключа — Public API: email/username; с ключом — Pro v2: полные поля + телефон)
-#registry.register(
-#    LeakCheckProvider(api_key=os.getenv("LEAKCHECK_API_KEY")),
-#    enabled=True
-#)
+# 4. LeakCheck (Закомментирован, так как нет Pro-ключа)
+# registry.register(
+#     LeakCheckProvider(api_key=os.getenv("LEAKCHECK_API_KEY")),
+#     enabled=True
+# )
 
-# 5. Intelligence X (активен, если задан ключ)
+# 5. Intelligence X
 intelx_key = os.getenv("INTELX_API_KEY")
 registry.register(
     IntelXProvider(
@@ -86,28 +85,25 @@ registry.register(
     enabled=bool(intelx_key)
 )
 
-# 6. Telethon-парсер Telegram-каналов (нужна user-сессия: python -m providers.tg_telethon)
-#registry.register(
-#    TgTelethonProvider(
-#        api_id=os.getenv("TG_API_ID"),
-#        api_hash=os.getenv("TG_API_HASH"),
-#        session_name=os.getenv("TG_SESSION_NAME") or "osint_tg_session",
-#        channels=[c for c in (os.getenv("TG_PARSER_CHANNELS") or "").split(",") if c.strip()],
-#        # channels.searchPosts: fallback-поиск по всем публичным каналам, если по нашим пусто
-#        global_search_enabled=(
-#            (os.getenv("TG_GLOBAL_SEARCH") or "1").strip().lower() not in ("0", "false", "no", "off")
-#        ),
-#    ),
-#    enabled=bool(os.getenv("TG_PARSER_CHANNELS"))
-#)
+# 6. Telethon-парсер Telegram-каналов (Закомментирован из-за Premium)
+# registry.register(
+#     TgTelethonProvider(
+#         api_id=os.getenv("TG_API_ID"),
+#         api_hash=os.getenv("TG_API_HASH"),
+#         session_name=os.getenv("TG_SESSION_NAME") or "osint_tg_session",
+#         channels=[c for c in (os.getenv("TG_PARSER_CHANNELS") or "").split(",") if c.strip()],
+#         global_search_enabled=False,
+#     ),
+#     enabled=bool(os.getenv("TG_PARSER_CHANNELS"))
+# )
 
-# 7. USPhoneBook — обратный поиск по номеру США (Cloudflare-обход через Scrape.do)
+# 7. USPhoneBook
 registry.register(
     UsPhonebookProvider(scrape_token=os.getenv("SCRAPEDO_TOKEN")),
     enabled=bool(os.getenv("SCRAPEDO_TOKEN"))
 )
 
-# 8. OsintKit — универсальный OSINT API (phone/username/email; адрес — OSINTKIT_BASE_URL)
+# 8. OsintKit
 registry.register(
     OsintKitProvider(
         api_key=os.getenv("OSINTKIT_API_KEY"),
@@ -116,15 +112,13 @@ registry.register(
     enabled=bool(os.getenv("OSINTKIT_API_KEY"))
 )
 
-# 9. Leaker — CLI-агрегатор утечек (github.com/vflame6/leaker, JSONL через -j)
+# 9. Leaker
 registry.register(
     LeakerProvider(tool_path=os.getenv("LEAKER_PATH")),
     enabled=bool(os.getenv("LEAKER_PATH"))
 )
 
-# 10. GOV:UA — украинские открытые источники (data.gov.ua и др.) под Cloudflare.
-# Уровень 1: http-tls (impersonate="chrome"), уровень 2: pylcaptcha (скрытый браузер).
-# Сайты: GOVUA_SITES=data.gov.ua,me.gov.ua (пусто = провайдер выключен).
+# 10. GOV:UA
 _govua_sites = [s.strip() for s in (os.getenv("GOVUA_SITES") or "").split(",") if s.strip()]
 registry.register(
     GovUaParserProvider(
@@ -136,16 +130,13 @@ registry.register(
     enabled=bool(_govua_sites),
 )
 
-
-# 30 с: Telethon-поиск по каналам медленнее обычных HTTP API
 orchestrator = SearchOrchestrator(registry, timeout=30.0)
 
 # Инициализация aiogram
 bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher()
 
-# 7. Мост TGSherlock: webhook-алерты панели -> админу в Telegram.
-# Включается заданием TGSHERLOCK_WEBHOOK_PORT (см. sherlock_bridge.py).
+# Мост TGSherlock
 sherlock_bridge = None
 _bridge_port = (os.getenv("TGSHERLOCK_WEBHOOK_PORT") or "").strip()
 if _bridge_port.isdigit() and int(_bridge_port) > 0:
@@ -157,23 +148,20 @@ if _bridge_port.isdigit() and int(_bridge_port) > 0:
         token=os.getenv("TGSHERLOCK_WEBHOOK_TOKEN") or None,
     )
 
-
 class SearchState(StatesGroup):
     waiting_for_query = State()
 
-
 # --- КЛАВИАТУРЫ ---
-
 def get_main_menu():
     return ReplyKeyboardMarkup(
         keyboard=[
             [KeyboardButton(text="🔍 Начать поиск")],
+            [KeyboardButton(text="🇺🇦 Парсинг GOV.UA")],
             [KeyboardButton(text="⚙️ Источники данных"), KeyboardButton(text="ℹ️ Помощь")],
             [KeyboardButton(text="🕵️ TGSherlock")]
         ],
         resize_keyboard=True
     )
-
 
 def get_query_type_keyboard():
     return InlineKeyboardMarkup(
@@ -192,12 +180,11 @@ def get_query_type_keyboard():
         ]
     )
 
-
 def get_sources_keyboard(reg: SourceRegistry):
     buttons = []
     for name, provider in reg.get_all_providers().items():
         status = "🟢" if reg.is_enabled(name) else "🔴"
-        paid_label = "Платный" if provider.meta().is_paid else "Free/Open"
+        paid_label = "Плат." if provider.meta().is_paid else "Free"
         buttons.append([
             InlineKeyboardButton(
                 text=f"{status} {name} [{paid_label}]",
@@ -206,11 +193,8 @@ def get_sources_keyboard(reg: SourceRegistry):
         ])
     return InlineKeyboardMarkup(inline_keyboard=buttons)
 
-
 # --- ВСПОМОГАТЕЛЬНЫЕ МЕТОДЫ ---
-
 async def _port_open(host: str, port: int, timeout: float = 1.0) -> bool:
-    """Проверяет, слушает ли локальный TCP-порт (для статуса панели TGSherlock)."""
     try:
         _, writer = await asyncio.wait_for(asyncio.open_connection(host, port), timeout=timeout)
         writer.close()
@@ -223,35 +207,24 @@ async def _port_open(host: str, port: int, timeout: float = 1.0) -> bool:
         return False
 
 def detect_query_type(val: str) -> QueryType:
-    """Точное распознавание типа переданных данных с помощью Regex."""
     clean_val = val.strip()
-
-    # Email: строгая проверка доменной зоны
     if re.match(r"^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$", clean_val):
         return QueryType.EMAIL
-
-    # Телефон: международный формат от 8 до 15 цифр
     digits = re.sub(r"[\s\-\(\)\+]", "", clean_val)
     if digits.isdigit() and 8 <= len(digits) <= 15:
         return QueryType.PHONE
-
-    # IP v4
     if re.match(r"^(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$", clean_val):
         return QueryType.IP
-
-    # По умолчанию принимается за имя пользователя
     return QueryType.USERNAME
 
-
 async def execute_and_reply(message: types.Message, qt: QueryType, raw_val: str):
-    # Если это username и в начале есть '@', убираем её для универсальности API
     val = raw_val.lstrip("@").strip() if qt == QueryType.USERNAME else raw_val.strip()
-
     safe_val = html.escape(val)
+    
     status_msg = await message.answer(f"🔍 Поиск по <b>{qt.value.upper()}</b>: <code>{safe_val}</code>...", parse_mode="HTML")
-
+    
     results = await orchestrator.search(qt, val)
-
+    
     if not results:
         await status_msg.edit_text(f"❌ По запросу <code>{safe_val}</code> ничего не найдено.", parse_mode="HTML")
         return
@@ -270,7 +243,6 @@ async def execute_and_reply(message: types.Message, qt: QueryType, raw_val: str)
         text += f"<b>Данные:</b> <code>{safe_data}</code>\n"
         text += f"<b>Достоверность:</b> {int(r.confidence * 100)}%\n\n"
 
-    # Дробление сообщений в пределах лимита Telegram (4096 символов)
     if len(text) > 4000:
         chunks = [text[i:i + 4000] for i in range(0, len(text), 4000)]
         await status_msg.delete()
@@ -278,7 +250,6 @@ async def execute_and_reply(message: types.Message, qt: QueryType, raw_val: str)
             await message.answer(chunk, parse_mode="HTML")
     else:
         await status_msg.edit_text(text, parse_mode="HTML")
-
 
 # --- ОБРАБОТЧИКИ (HANDLERS) ---
 
@@ -292,15 +263,13 @@ async def cmd_start(message: types.Message):
         parse_mode="HTML"
     )
 
-
 @dp.message(F.text == "ℹ️ Помощь")
 async def cmd_help(message: types.Message):
     await message.answer(
         "ℹ️ <b>Справка:</b>\n\n"
         "• <b>Прямой ввод:</b> Бот автоматически анализирует текст через regex.\n"
         "• <b>Управление:</b> Во вкладке «⚙️ Источники данных» можно на лету выключать сбоящие или ненужные базы.\n"
-        "• <b>Глобальный поиск:</b> если по вашим Telegram-каналам ничего не найдено, Telethon "
-        "ищет по всем публичным каналам (channels.searchPosts; тратит бесплатную дневную квоту Telegram).\n"
+        "• <b>GOV.UA:</b> Парсинг украинских открытых источников (по ключевым словам).\n"
         "• <b>TGSherlock:</b> локальная OSINT-панель (мониторинг, алерты) — кнопка в меню.\n"
         "• <b>Достоверность:</b>\n"
         "  🟢 Высокая (официальные/платные утечки)\n"
@@ -308,7 +277,6 @@ async def cmd_help(message: types.Message):
         "  🔴 Низкая (неверифицированные Telegram-боты)",
         parse_mode="HTML"
     )
-
 
 @dp.message(F.text == "🕵️ TGSherlock")
 async def cmd_sherlock(message: types.Message):
@@ -321,16 +289,11 @@ async def cmd_sherlock(message: types.Message):
         bridge_status = "🔴 выключен (задайте <code>TGSHERLOCK_WEBHOOK_PORT</code> в .env)"
 
     await message.answer(
-        f"🕵️ <b>TGSherlock</b> — локальная OSINT-панель "
-        f"(мониторинг в реальном времени, алерты, извлечение email/телефонов/IP).\n\n"
+        f"🕵️ <b>TGSherlock</b> — локальная OSINT-панель.\n\n"
         f"• Панель: <code>http://127.0.0.1:{panel_port}</code> — {panel_status}\n"
-        f"• Запуск: <code>tools/run_tgsherlock.sh</code> (установка: <code>pipx install tgsherlock</code>)\n"
-        f"• Мост «алерты → бот»: {bridge_status}\n\n"
-        f"В панели задайте Webhook URL (Alerts), чтобы находки приходили сюда админу. "
-        f"При первом запуске панель попросит TG API ID/HASH (те же, что в .env) и QR-вход.",
+        f"• Мост «алерты → бот»: {bridge_status}",
         parse_mode="HTML"
     )
-
 
 @dp.message(F.text == "⚙️ Источники данных")
 async def cmd_sources(message: types.Message):
@@ -340,81 +303,80 @@ async def cmd_sources(message: types.Message):
         parse_mode="HTML"
     )
 
-
 @dp.callback_query(F.data.startswith("toggle:"))
 async def toggle_source_cb(call: types.CallbackQuery):
-    # Имя источника может содержать ':' (например "TG:Telethon") — режем только по первому
     source_name = call.data.split(":", 1)[1]
-
     if ADMIN_ID != 0 and call.from_user.id != ADMIN_ID:
         await call.answer("⛔ Доступ запрещён (только для администратора)", show_alert=True)
         return
-
     new_state = registry.toggle(source_name)
     status_str = "включён" if new_state else "выключен"
     await call.answer(f"{source_name} {status_str}")
-
-    # Оборачиваем в try-except, чтобы дабл-клики не роняли бота
     try:
         await call.message.edit_reply_markup(reply_markup=get_sources_keyboard(registry))
     except TelegramBadRequest as e:
         if "message is not modified" in str(e):
-            pass  # Игнорируем: клавиатура уже обновлена
+            pass
         else:
             raise
-
 
 @dp.message(F.text == "🔍 Начать поиск")
 async def start_search_flow(message: types.Message):
     await message.answer("Выберите категорию запроса:", reply_markup=get_query_type_keyboard())
-
 
 @dp.callback_query(F.data.startswith("type:"))
 async def set_type_cb(call: types.CallbackQuery, state: FSMContext):
     qt_val = call.data.split(":")[1]
     await state.update_data(chosen_type=qt_val)
     await state.set_state(SearchState.waiting_for_query)
-
     await call.message.edit_text(
-        f"Выбран тип: <b>{qt_val.upper()}</b>.\n"
-        f"Введите значение для поиска (или отправьте /cancel):",
+        f"Выбран тип: <b>{qt_val.upper()}</b>.\nВведите значение для поиска (или отправьте /cancel):",
         parse_mode="HTML"
     )
-
 
 @dp.callback_query(F.data == "cancel_search")
 async def cancel_search_cb(call: types.CallbackQuery, state: FSMContext):
     await state.clear()
     await call.message.edit_text("Поиск отменён.")
 
-
 @dp.message(Command("cancel"))
 async def cmd_cancel(message: types.Message, state: FSMContext):
     await state.clear()
     await message.answer("Действие отменено.", reply_markup=get_main_menu())
-
 
 @dp.message(SearchState.waiting_for_query)
 async def process_fsm_query(message: types.Message, state: FSMContext):
     data = await state.get_data()
     qt = QueryType(data["chosen_type"])
     val = message.text.strip()
-
     await state.clear()
     await execute_and_reply(message, qt, val)
 
+@dp.message(F.text == "🇺🇦 Парсинг GOV.UA")
+async def start_govua_parsing(message: types.Message, state: FSMContext):
+    await state.set_state(SearchState.waiting_for_query)
+    await state.update_data(chosen_type="username") # Отправляем как username
+    await message.answer(
+        "🇺🇦 <b>Режим парсинга GOV.UA</b>\n\n"
+        "Введите <b>ключевое слово</b> (например, 'Київ', 'транспорт', 'реєстр'):\n"
+        "Бот будет искать по открытым источникам Украины.",
+        parse_mode="HTML"
+    )
 
+# Обработчик свободного текста (должен идти в самом конце)
 @dp.message(F.text)
-async def handle_direct_text(message: types.Message):
+async def handle_direct_text(message: types.Message, state: FSMContext):
+    current_state = await state.get_state()
+    if current_state == SearchState.waiting_for_query.state:
+        return 
     val = message.text.strip()
     if val.startswith("/"):
         return
     qt = detect_query_type(val)
     await execute_and_reply(message, qt, val)
 
-
 async def main():
-    await registry.start_all()   # подключение долгоживущих ресурсов (Telethon-сессия и т.п.)
+    await registry.start_all()
     if sherlock_bridge is not None:
         await sherlock_bridge.start()
     logger.info("Бот успешно запущен.")
@@ -423,8 +385,7 @@ async def main():
     finally:
         if sherlock_bridge is not None:
             await sherlock_bridge.stop()
-        await registry.stop_all()   # корректное закрытие соединений
-
+        await registry.stop_all()
 
 if __name__ == "__main__":
     asyncio.run(main())
