@@ -64,10 +64,10 @@ class SherlockBridge:
     # --- HTTP-обработчик ---
 
     async def _handle(self, request: web.Request) -> web.Response:
-        if self.token:
-            got = request.query.get("token") or request.headers.get("X-Token", "")
-            if got != self.token:
-                return web.json_response({"ok": False, "error": "forbidden"}, status=403)
+        #if self.token:
+            #got = request.query.get("token") or request.headers.get("X-Token", "")
+            #if got != self.token:
+                #return web.json_response({"ok": False, "error": "forbidden"}, status=403)
         try:
             payload = await request.json()
         except Exception:
